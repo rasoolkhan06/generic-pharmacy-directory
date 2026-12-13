@@ -1,0 +1,75 @@
+name: Monthly store import
+
+# Refreshes the directory from the public Jan Aushadhi store locator.
+#
+# Does nothing until the repository has these secrets:
+#   DATABASE_URL       direct Postgres connection string (Supabase: Project Settings → Database → Session pooler)
+# Optional:
+#   SITE_URL           e.g. https://example.com  (with REVALIDATE_SECRET, refreshes cached pages after the import)
+#   REVALIDATE_SECRET  same value as the app's REVALIDATE_SECRET, at least 32 characters
+
+on:
+  schedule:
+    # 03:17 UTC (08:47 IST) on the 2nd of every month; an odd minute avoids the top-of-hour rush.
+    - cron: "17 3 2 * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Fetch and validate only; write nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: store-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    # ~22,000 stores at 100 per page and one page every 1.5 s is about 6 minutes, plus retries.
+    timeout-minutes: 45
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::notice::DATABASE_URL secret is not set, so there is nowhere to import to. Skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        if: steps.config.outputs.ready == 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Import from the store locator
+        if: steps.config.outputs.ready == 'true'
+        run: npm run import -- --source locator ${{ inputs.dry_run && '--dry-run' || '' }}
+
+      - name: Refresh cached pages
+        if: steps.config.outputs.ready == 'true' && !inputs.dry_run
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$REVALIDATE_SECRET" ]; then
+            echo "::notice::SITE_URL or REVALIDATE_SECRET not set; pages will refresh when their cache expires (within a day)."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 30 \
+            -X POST -H "Authorization: Bearer $REVALIDATE_SECRET" "$SITE_URL/api/revalidate"

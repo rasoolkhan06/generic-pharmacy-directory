@@ -34,10 +34,15 @@ const range = (from: number, to: number) => Array.from({ length: to - from + 1 }
 
 class Rollback extends Error {}
 
-/** Run fn in a transaction, then roll it back. loadStores' own begin() becomes a savepoint. */
+/**
+ * Run fn in a transaction, then roll it back. loadStores' own begin() becomes a savepoint.
+ * A load treats its input as the whole country, so each test starts from an empty stores table
+ * (inside the transaction) rather than whatever the local database happens to hold.
+ */
 async function inRollback(fn: (tx: postgres.Sql) => Promise<void>) {
   await sql!
     .begin(async (tx) => {
+      await tx`delete from public.stores`;
       await fn(tx as unknown as postgres.Sql);
       throw new Rollback();
     })

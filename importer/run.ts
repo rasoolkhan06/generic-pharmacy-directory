@@ -67,7 +67,11 @@ async function main() {
 
     const result = await loadStores(sql, stores);
     log(`inserted ${result.inserted}, updated ${result.updated}, deactivated ${result.deactivated}`);
-    if (result.deactivationSkipped) log(`warning: ${result.deactivationSkipped}`);
+    if (result.deactivationSkipped) {
+      log(`warning: ${result.deactivationSkipped}`);
+      // Shows up as an annotation on the GitHub Actions run, so a half-empty source gets noticed.
+      if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Stores not deactivated::${result.deactivationSkipped}`);
+    }
 
     await sql`
       update public.import_runs
