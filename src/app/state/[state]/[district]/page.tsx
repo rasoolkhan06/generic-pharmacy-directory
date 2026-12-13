@@ -5,11 +5,15 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { StoreList } from "@/components/store-card";
 import { getDistrict, getDistrictPaths } from "@/lib/data";
 import { formatCount } from "@/lib/format";
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 
 /** Both segments at once: the state route above is a page, not a layout, so it passes no params down. */
 export async function generateStaticParams() {
   const paths = await getDistrictPaths();
-  return paths.map((p) => ({ state: p.state_slug, district: p.slug }));
+  return atLeastOne(
+    paths.map((p) => ({ state: p.state_slug, district: p.slug })),
+    { state: PLACEHOLDER_SLUG, district: PLACEHOLDER_SLUG },
+  );
 }
 
 export async function generateMetadata({ params }: PageProps<"/state/[state]/[district]">): Promise<Metadata> {

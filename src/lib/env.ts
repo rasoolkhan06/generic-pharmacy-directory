@@ -1,5 +1,9 @@
 function required(name: string, value: string | undefined): string {
-  if (!value) throw new Error(`${name} is not set. Copy .env.example to .env.local and fill it in.`);
+  if (!value) {
+    throw new Error(
+      `${name} is not set. Locally, copy .env.example to .env.local; on a host such as Vercel, add it under the project's environment variables and redeploy.`,
+    );
+  }
   return value;
 }
 

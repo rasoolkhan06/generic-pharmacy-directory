@@ -5,10 +5,11 @@ import { Suspense } from "react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { getState, getStates } from "@/lib/data";
 import { formatCount } from "@/lib/format";
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 
 export async function generateStaticParams() {
   const states = await getStates();
-  return states.map((s) => ({ state: s.slug }));
+  return atLeastOne(states.map((s) => ({ state: s.slug })), { state: PLACEHOLDER_SLUG });
 }
 
 export async function generateMetadata({ params }: PageProps<"/state/[state]">): Promise<Metadata> {

@@ -10,11 +10,12 @@ import { getStore, getStoreSlugsPage, type StoreDetails, type StoreListing } fro
 import { directionsUrl, formatDate, storeTitle } from "@/lib/format";
 import { env } from "@/lib/env";
 import { getViewer, serverClient } from "@/lib/supabase/server";
+import { atLeastOne, PLACEHOLDER_SLUG } from "@/lib/static-params";
 
 /** A few stores are prerendered at build; every other store page is rendered on first visit and then cached. */
 export async function generateStaticParams() {
   const rows = await getStoreSlugsPage(0, 20);
-  return rows.map((r) => ({ slug: r.slug }));
+  return atLeastOne(rows.map((r) => ({ slug: r.slug })), { slug: PLACEHOLDER_SLUG });
 }
 
 export async function generateMetadata({ params }: PageProps<"/store/[slug]">): Promise<Metadata> {
