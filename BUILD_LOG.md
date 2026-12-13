@@ -2,6 +2,22 @@
 
 What went wrong while building this, and what changed because of it. Newest first.
 
+## 2026-12-13: Error reports still carried visitors' locations
+
+**Symptom.** Sentry was set up to remove `lat` and `lng` from the request URL and the breadcrumbs. A live test against a local fake Sentry server, with the database switched off to force an error on `/near?lat=…&lng=…`, still found the coordinates in the report.
+
+**Cause.** Sentry's Next.js request-error hook also copies the path into a separate field, `contexts.nextjs.request_path`. Scrubbing a list of known fields misses fields like that one.
+
+**Fix.** Every string in an event, and in every performance trace, now goes through the same scrubber. A unit test includes the field that leaked, and a rerun of the live test found no coordinates. The same test confirmed that a build without a DSN sends nothing.
+
+## 2026-12-13: Importer test failed once demo data was loaded
+
+**Symptom.** A load test that had passed on an empty database failed after the demo import. The loader reported "run saw 20 stores, under 90% of the 364 active before it".
+
+**Cause.** The loader treats each run as the complete list of stores. The test loaded 20 stores into a database that already had 364, so the safety check correctly refused to hide the rest. It's the same assumption about an empty database as the pgTAP entry below, in a different test suite.
+
+**Fix.** Each load test empties `stores` at the start of its transaction, and the transaction is rolled back afterwards, so the local data is untouched.
+
 ## 2026-12-13: Email confirmation signed nobody in
 
 **Symptom.** An end-to-end run (sign up → open the email link → claim a store) failed at the first step. The link landed on `/?code=…` and the visitor was still signed out.

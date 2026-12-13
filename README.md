@@ -6,7 +6,7 @@ Find a Jan Aushadhi Kendra (a government-scheme generic medicine store) by PIN c
 
 **Stack:** Next.js 16 (Cache Components) · Supabase (Postgres, PostGIS, Auth, row-level security) · TypeScript importer · MapLibre with OpenFreeMap tiles · Tailwind 4
 
-**Status:** built and tested locally on synthetic demo data. Still to do: live deployment, the monthly scheduled import, error reporting.
+**Status:** built and tested locally on synthetic demo data. The monthly import workflow and Sentry error reporting are in place, waiting for production credentials. Still to do: live deployment and the first real import.
 
 <p>
   <img src="docs/screenshots/home.jpg" alt="Home page: six-box PIN search, area search, use-my-location button and store counts" width="64%">
@@ -20,7 +20,8 @@ Find a Jan Aushadhi Kendra (a government-scheme generic medicine store) by PIN c
 - **Browse by state and district.** These pages are prerendered and cached, with sitemaps split into files of 5,000 stores each.
 - **Store pages.** Address, a directions link, an interactive map, up to five other stores within 10 km, and `Pharmacy` structured data for search engines.
 - **Owner claims.** A signed-in user claims a store. An admin approves it in the review queue, and the owner can then edit the store's business phone, hours and notes. Anyone signed in can suggest a correction, and nothing appears publicly until an admin applies it.
-- **Monthly import.** A TypeScript importer reads the public store locator. It validates every row, updates only the rows that changed, and refuses to hide stores when a run looks incomplete.
+- **Monthly import.** A GitHub Actions workflow runs the TypeScript importer against the public store locator on the 2nd of each month. The importer validates every row, updates only the rows that changed, and won't hide missing stores when a run looks incomplete; GitHub flags that run with a warning. Afterwards the workflow calls a secret-protected endpoint that refreshes the cached pages.
+- **Error reporting.** Sentry is set up for the browser, the server and the proxy. With no DSN configured it sends nothing. Map coordinates and user identity are removed from every event before it leaves the app.
 
 ## Architecture
 
@@ -96,10 +97,23 @@ docker exec supabase_db_generic-pharmacy-directory psql -U postgres \
   -c "update profiles set role = 'admin' where email = 'you@example.com'"
 ```
 
+## Deploying
+
+| Where | Setting | What for |
+|---|---|---|
+| App host (e.g. Vercel) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL` | required |
+| App host | `NEXT_PUBLIC_SENTRY_DSN`, plus `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` for readable stack traces | optional error reporting |
+| App host | `REVALIDATE_SECRET` (32+ random characters) | lets the import job refresh cached pages |
+| GitHub → Settings → Secrets → Actions | `DATABASE_URL` | the monthly import; the workflow skips itself until this is set |
+| GitHub secrets | `SITE_URL`, `REVALIDATE_SECRET` | optional: refresh pages right after the import |
+| Supabase → Authentication → URL Configuration | Site URL, plus redirect URL `https://<your-domain>/auth/callback**` | email confirmation links (the `**` matters; see [BUILD_LOG.md](BUILD_LOG.md)) |
+
+Apply the schema to the hosted project with `npx supabase link` and `npx supabase db push`. Then run the workflow once by hand from the Actions tab. Tick "dry run" the first time to check the fetch and validation without writing anything.
+
 ## Tests
 
 ```bash
-npm test          # importer: parsing, source paging/retries, load idempotency (Vitest; DB tests need DATABASE_URL)
+npm test          # importer parsing, paging/retries and load behaviour; Sentry scrubbing (Vitest; DB tests need DATABASE_URL)
 npm run test:db   # row-level security and review functions (pgTAP, 25 checks)
 npm run typecheck && npm run lint && npm run build
 ```
@@ -115,6 +129,7 @@ supabase/tests       pgTAP access-control tests
 src/app              routes: home, search, near, state/district/store, login, account, admin, sitemap
 src/lib/data.ts      every cached public read
 src/lib/actions      server actions (auth, claims, owner edits, admin review)
+.github/workflows    monthly import
 ```
 
 See [BUILD_LOG.md](BUILD_LOG.md) for what broke during the build and how it was fixed.

@@ -1,6 +1,14 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
+import { useEffect } from "react";
+
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  // Server errors are already reported by onRequestError; this catches the ones thrown in the browser.
+  useEffect(() => {
+    Sentry.captureException(error);
+  }, [error]);
+
   return (
     <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
       <p className="stamp text-danger">Error</p>
